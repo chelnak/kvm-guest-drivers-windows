@@ -46,6 +46,9 @@
     </ResourceCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="reporting.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="balloon.c">
       <Filter>Source Files</Filter>
     </ClCompile>

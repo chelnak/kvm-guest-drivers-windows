@@ -46,6 +46,7 @@ BalloonInit(IN WDFOBJECT WdfDevice)
     VIRTIO_WDF_QUEUE_PARAM params[3];
     PVIOQUEUE vqs[3];
     ULONG nvqs;
+    BOOLEAN report = BalloonReportingConfigured(devCtx);
 
     TraceEvents(TRACE_LEVEL_INFORMATION, DBG_PNP, "--> BalloonInit\n");
 
@@ -74,6 +75,15 @@ BalloonInit(IN WDFOBJECT WdfDevice)
         nvqs = 2;
     }
 
+    // Prototype supports the compact three-queue layout only.
+    report = report && nvqs == 2 && !virtio_is_feature_enabled(u64HostFeatures, VIRTIO_BALLOON_F_FREE_PAGE_HINT) &&
+             virtio_is_feature_enabled(u64HostFeatures, VIRTIO_BALLOON_F_REPORTING);
+    if (report)
+    {
+        virtio_feature_enable(u64GuestFeatures, VIRTIO_BALLOON_F_REPORTING);
+        nvqs = 3;
+    }
+
     status = VirtIOWdfSetDriverFeatures(&devCtx->VDevice, u64GuestFeatures, 0);
     if (NT_SUCCESS(status))
     {
@@ -84,7 +94,12 @@ BalloonInit(IN WDFOBJECT WdfDevice)
             devCtx->InfVirtQueue = vqs[0];
             devCtx->DefVirtQueue = vqs[1];
 
-            if (nvqs == 3)
+            if (report)
+            {
+                devCtx->ReportQueue = vqs[2];
+                virtqueue_disable_cb(devCtx->ReportQueue);
+            }
+            else if (nvqs == 3)
             {
                 VIO_SG sg;
 
@@ -318,10 +333,13 @@ VOID BalloonTerm(IN WDFOBJECT WdfDevice)
     WdfObjectAcquireLock(WdfDevice);
 
     VirtIOWdfDestroyQueues(&devCtx->VDevice);
+    devCtx->ReportQueue = NULL;
     devCtx->StatVirtQueue = NULL;
 
     WdfObjectReleaseLock(WdfDevice);
 
+    // Queue destruction resets the device after the worker has stopped.
+    BalloonStopReporting(devCtx);
     TraceEvents(TRACE_LEVEL_INFORMATION, DBG_PNP, "<-- BalloonTerm\n");
 }
 

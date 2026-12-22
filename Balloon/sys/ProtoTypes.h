@@ -40,6 +40,8 @@
 /* The feature bitmap for virtio balloon */
 #define VIRTIO_BALLOON_F_MUST_TELL_HOST 0 /* Tell before reclaiming pages */
 #define VIRTIO_BALLOON_F_STATS_VQ       1 /* Memory status virtqueue */
+#define VIRTIO_BALLOON_F_FREE_PAGE_HINT 3
+#define VIRTIO_BALLOON_F_REPORTING      5
 
 /* Size of a PFN in the balloon interface. */
 #define VIRTIO_BALLOON_PFN_SHIFT        12
@@ -77,6 +79,14 @@ typedef struct _DEVICE_CONTEXT
     PVIOQUEUE InfVirtQueue;
     PVIOQUEUE DefVirtQueue;
     PVIOQUEUE StatVirtQueue;
+    PVIOQUEUE ReportQueue;
+    PMDL ReportMdl;
+    ULONG ReportOrder;
+    ULONG PendingPages;
+    ULONGLONG CompletedPages;
+    PPHYSICAL_MEMORY_RANGE ReportRanges;
+    ULONG RangeIndex;
+    LONGLONG RangeOffset;
 
     WDFSPINLOCK StatQueueLock;
     WDFSPINLOCK InfDefQueueLock;
@@ -203,6 +213,9 @@ NTSTATUS
 BalloonCloseWorkerThread(IN WDFDEVICE Device);
 
 VOID BalloonRoutine(IN PVOID pContext);
+BOOLEAN BalloonReportingConfigured(PDEVICE_CONTEXT ctx);
+VOID BalloonReportPages(WDFOBJECT device);
+VOID BalloonStopReporting(PDEVICE_CONTEXT ctx);
 
 #ifndef BALLOON_INFLATE_IGNORE_LOWMEM
 __inline BOOLEAN IsLowMemory(IN WDFOBJECT WdfDevice)

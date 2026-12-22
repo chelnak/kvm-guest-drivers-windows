@@ -683,7 +683,18 @@ VOID BalloonRoutine(IN PVOID pContext)
 
     for (;;)
     {
-        status = KeWaitForSingleObject(&devCtx->WakeUpThread, Executive, KernelMode, FALSE, NULL);
+        LARGE_INTEGER interval;
+        interval.QuadPart = -10000LL * 100;
+        status = KeWaitForSingleObject(&devCtx->WakeUpThread,
+                                       Executive,
+                                       KernelMode,
+                                       FALSE,
+                                       devCtx->ReportQueue ? &interval : NULL);
+        if (status == STATUS_TIMEOUT && !devCtx->bShutDown)
+        {
+            BalloonReportPages(Device);
+            continue;
+        }
         if (STATUS_WAIT_0 == status)
         {
             if (devCtx->bShutDown)
